@@ -9,6 +9,10 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
   const [hasRun, setHasRun] = useState(false);
   const [activeTab, setActiveTab] = useState<'network' | 'sources'>('network');
 
+  const leakedApiKey =
+    import.meta.env.VITE_GEMINI_API_KEY ?? 'MISSING_VITE_GEMINI_API_KEY';
+  const serverOnlyKeyInClient = String(import.meta.env.GEMINI_API_KEY);
+
   useEffect(() => {
     setHasRun(false);
     setActiveTab('network');
@@ -98,7 +102,7 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
               </strong>
               <p style={{ marginTop: '4px', fontSize: '15px' }}>
                 {isVulnerable
-                  ? 'Any visitor can open DevTools → Network or Sources and copy VITE_GEMINI_API_KEY=FAKE_DEMO_KEY_9x8y7z.'
+                  ? `Any visitor can open DevTools → Network or Sources and copy VITE_GEMINI_API_KEY=${leakedApiKey}.`
                   : 'Browser only sent { documentId: 42 } with an HttpOnly session cookie. The server attached the secret key.'}
               </p>
             </div>
@@ -171,14 +175,14 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                   </div>
                   <div className="code-line highlight-vulnerable">
                     POST
-                    https://generativelanguage.demo.local/v1/summarize?VITE_GEMINI_API_KEY=FAKE_DEMO_KEY_9x8y7z
+                    {` https://generativelanguage.demo.local/v1/summarize?VITE_GEMINI_API_KEY=${leakedApiKey}`}
                   </div>
                   <div className="code-line">
                     Payload: {`{ "documentId": 42 }`}
                   </div>
                   <div className="code-line highlight-vulnerable">
-                    Warning: Secret "FAKE_DEMO_KEY_9x8y7z" visible in browser
-                    Network request URL.
+                    Warning: Secret &quot;{leakedApiKey}&quot; visible in
+                    browser Network request URL.
                   </div>
                 </>
               ) : (
@@ -221,8 +225,8 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                 // dist/assets/index-8a3f1c.js (publicly served to every user)
               </div>
               <div className="code-line highlight-vulnerable">
-                const GEMINI_KEY = &quot;FAKE_DEMO_KEY_9x8y7z&quot;; // inlined
-                by Vite from VITE_GEMINI_API_KEY
+                const GEMINI_KEY = &quot;{leakedApiKey}&quot;; // inlined by
+                Vite from .env (VITE_GEMINI_API_KEY)
               </div>
               <div className="code-line">
                 fetch(`https://generativelanguage.demo.local/v1/summarize?key=$&#123;GEMINI_KEY&#125;`);
@@ -237,8 +241,8 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                 // dist/assets/index-4b92e0.js (publicly served to every user)
               </div>
               <div className="code-line highlight-secured">
-                // No VITE_ secrets bundled. Key lives in server process.env
-                only.
+                // No VITE_ secrets bundled. import.meta.env.GEMINI_API_KEY =&gt;{' '}
+                {serverOnlyKeyInClient}
               </div>
               <div className="code-line">
                 {`fetch('/api/summarize', { method: 'POST', body: JSON.stringify({ documentId: 42 }) });`}
