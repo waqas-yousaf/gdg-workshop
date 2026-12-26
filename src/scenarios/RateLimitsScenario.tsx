@@ -8,6 +8,9 @@ interface RequestLog {
   cost: number;
 }
 
+const TOTAL_REQUESTS = 40;
+const BATCH_SIZE = 4;
+
 export const RateLimitsScenario: React.FC<ScenarioProps> = ({
   mode,
   resetSignal,
@@ -18,31 +21,59 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
   const [bill, setBill] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<RequestLog[]>([]);
-  const timerRef = useRef<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  const clearTimer = () => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
+  const abortActiveRun = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
   };
 
   useEffect(() => {
-    clearTimer();
+    abortActiveRun();
     setTotalRequests(0);
     setAcceptedCount(0);
     setBlockedCount(0);
     setBill(0);
     setIsRunning(false);
     setLogs([]);
-    return clearTimer;
+    return abortActiveRun;
   }, [resetSignal, mode]);
 
   const isVulnerable = mode === 'vulnerable';
 
-  const runBotLoop = () => {
+  const sendSingleRequest = async (
+    id: number,
+    runId: string,
+    signal: AbortSignal
+  ): Promise<RequestLog> => {
+    const response = await fetch(`/api/ai-summarize?mode=${mode}`, {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-demo-run-id': runId,
+      },
+      body: JSON.stringify({
+        requestId: id,
+        text: 'Summarize Q4 security architecture notes.',
+      }),
+    });
+
+    const status: 200 | 429 = response.status === 429 ? 429 : 200;
+    const cost = status === 200 ? (isVulnerable ? 0.482 : 0.01) : 0;
+    return { id, status, cost };
+  };
+
+  const runBotLoop = async () => {
     if (isRunning) return;
-    clearTimer();
+    abortActiveRun();
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const runId = `${mode}-${Date.now()}`;
+
     setTotalRequests(0);
     setAcceptedCount(0);
     setBlockedCount(0);
@@ -50,68 +81,45 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
     setLogs([]);
     setIsRunning(true);
 
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-
-    if (prefersReducedMotion) {
-      const nextLogs: RequestLog[] = [];
-      for (let i = 1; i <= 100; i += 1) {
-        const status: 200 | 429 = isVulnerable || i <= 5 ? 200 : 429;
-        nextLogs.push({
-          id: i,
-          status,
-          cost: status === 200 ? (isVulnerable ? 0.482 : 0.01) : 0,
-        });
-      }
-      setTotalRequests(100);
-      setAcceptedCount(isVulnerable ? 100 : 5);
-      setBlockedCount(isVulnerable ? 0 : 95);
-      setBill(isVulnerable ? 48.2 : 0.05);
-      setLogs(nextLogs.slice(-8));
-      setIsRunning(false);
-      return;
-    }
-
-    let step = 0;
-    const batchSize = 5;
-    // 20 ticks * 90ms = 1.8s (~2 seconds)
-    timerRef.current = window.setInterval(() => {
-      const start = step * batchSize + 1;
-      const end = Math.min(start + batchSize - 1, 100);
-      step += 1;
-
-      const batchLogs: RequestLog[] = [];
-      let batchAccepted = 0;
-      let batchBlocked = 0;
-      let batchCost = 0;
-
-      for (let i = start; i <= end; i += 1) {
-        const status: 200 | 429 = isVulnerable || i <= 5 ? 200 : 429;
-        if (status === 200) {
-          batchAccepted += 1;
-          batchCost += isVulnerable ? 0.482 : 0.01;
-        } else {
-          batchBlocked += 1;
+    try {
+      for (let start = 1; start <= TOTAL_REQUESTS; start += BATCH_SIZE) {
+        const end = Math.min(start + BATCH_SIZE - 1, TOTAL_REQUESTS);
+        const batchPromises: Promise<RequestLog>[] = [];
+        for (let id = start; id <= end; id += 1) {
+          batchPromises.push(sendSingleRequest(id, runId, controller.signal));
         }
-        batchLogs.push({
-          id: i,
-          status,
-          cost: status === 200 ? (isVulnerable ? 0.482 : 0.01) : 0,
-        });
+
+        const batchLogs = await Promise.all(batchPromises);
+        if (controller.signal.aborted) return;
+
+        let batchAccepted = 0;
+        let batchBlocked = 0;
+        let batchCost = 0;
+
+        for (const entry of batchLogs) {
+          if (entry.status === 200) {
+            batchAccepted += 1;
+            batchCost += entry.cost;
+          } else {
+            batchBlocked += 1;
+          }
+        }
+
+        setTotalRequests(end);
+        setAcceptedCount((prev) => prev + batchAccepted);
+        setBlockedCount((prev) => prev + batchBlocked);
+        setBill((prev) => Number((prev + batchCost).toFixed(2)));
+        setLogs((prev) => [...prev, ...batchLogs].slice(-8));
       }
-
-      setTotalRequests(end);
-      setAcceptedCount((prev) => prev + batchAccepted);
-      setBlockedCount((prev) => prev + batchBlocked);
-      setBill((prev) => Number((prev + batchCost).toFixed(2)));
-      setLogs((prev) => [...prev, ...batchLogs].slice(-8));
-
-      if (end >= 100) {
-        clearTimer();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+    } finally {
+      if (!controller.signal.aborted) {
         setIsRunning(false);
       }
-    }, 90);
+    }
   };
 
   return (
@@ -131,14 +139,18 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
             disabled={isRunning}
           >
             <Icon name="bolt" size={18} />
-            {isRunning ? 'Simulating 100 Requests...' : 'Simulate Bot Loop (100 req)'}
+            {isRunning
+              ? `Running ${TOTAL_REQUESTS} Requests...`
+              : `Simulate Bot Loop (${TOTAL_REQUESTS} req)`}
           </button>
         </div>
 
         <div className="metric-grid">
           <div className="metric-box">
             <span className="metric-label">Requests Fired</span>
-            <span className="metric-value">{totalRequests} / 100</span>
+            <span className="metric-value">
+              {totalRequests} / {TOTAL_REQUESTS}
+            </span>
           </div>
           <div className="metric-box">
             <span className="metric-label">200 OK vs 429 Blocked</span>
@@ -170,7 +182,7 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
           </div>
         </div>
 
-        {totalRequests === 100 && (
+        {totalRequests === TOTAL_REQUESTS && (
           <div
             className={`alert-banner ${
               isVulnerable ? 'is-vulnerable' : 'is-secured'
@@ -184,8 +196,8 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
             <div>
               <strong>
                 {isVulnerable
-                  ? 'Wallet Drain: 100 unthrottled requests cost $48.20 in 2 seconds.'
-                  : 'Rate Limit Enforced: Requests 1–5 succeeded ($0.05), 6–100 returned 429.'}
+                  ? `Wallet Drain: ${TOTAL_REQUESTS} unthrottled requests cost $${bill.toFixed(2)}.`
+                  : `Rate Limit Enforced: Requests 1–5 succeeded ($0.05), 6–${TOTAL_REQUESTS} returned 429.`}
               </strong>
             </div>
           </div>
@@ -207,8 +219,8 @@ export const RateLimitsScenario: React.FC<ScenarioProps> = ({
               className="code-line"
               style={{ color: 'var(--color-terminal-muted)' }}
             >
-              Click &quot;Simulate Bot Loop (100 req)&quot; to watch the
-              endpoint respond.
+              Click &quot;Simulate Bot Loop ({TOTAL_REQUESTS} req)&quot; to
+              watch the endpoint respond.
             </div>
           ) : (
             logs.map((entry) => (

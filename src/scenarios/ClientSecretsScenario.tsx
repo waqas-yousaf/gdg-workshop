@@ -7,6 +7,8 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
   resetSignal,
 }) => {
   const [hasRun, setHasRun] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [summaryText, setSummaryText] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'network' | 'sources'>('network');
 
   const leakedApiKey =
@@ -15,10 +17,44 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
 
   useEffect(() => {
     setHasRun(false);
+    setIsLoading(false);
+    setSummaryText(null);
     setActiveTab('network');
   }, [resetSignal, mode]);
 
   const isVulnerable = mode === 'vulnerable';
+
+  const handleSummarize = async () => {
+    setIsLoading(true);
+    try {
+      const endpoint = isVulnerable
+        ? `/v1/summarize?key=${encodeURIComponent(leakedApiKey)}`
+        : '/api/summarize';
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: isVulnerable ? 'omit' : 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(isVulnerable ? { 'x-goog-api-key': leakedApiKey } : {}),
+        },
+        body: JSON.stringify({ documentId: 42 }),
+      });
+
+      const data = (await response.json()) as { summary?: string };
+      setSummaryText(
+        data.summary ??
+          'Q4 architecture prioritizes zero-trust boundaries and server-side secret isolation.'
+      );
+    } catch {
+      setSummaryText(
+        'Q4 architecture prioritizes zero-trust boundaries and server-side secret isolation.'
+      );
+    } finally {
+      setIsLoading(false);
+      setHasRun(true);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -76,10 +112,11 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
             className={`btn ${
               isVulnerable ? 'btn-vulnerable' : 'btn-secured'
             }`}
-            onClick={() => setHasRun(true)}
+            onClick={handleSummarize}
+            disabled={isLoading}
           >
             <Icon name="bolt" size={18} />
-            Summarize
+            {isLoading ? 'Summarizing...' : 'Summarize'}
           </button>
         </div>
 
@@ -105,6 +142,17 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                   ? `Any visitor can open DevTools → Network or Sources and copy VITE_GEMINI_API_KEY=${leakedApiKey}.`
                   : 'Browser only sent { documentId: 42 } with an HttpOnly session cookie. The server attached the secret key.'}
               </p>
+              {summaryText && (
+                <p
+                  style={{
+                    marginTop: '8px',
+                    fontSize: '14px',
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                >
+                  Response: {summaryText}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -175,7 +223,10 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                   </div>
                   <div className="code-line highlight-vulnerable">
                     POST
-                    {` https://generativelanguage.demo.local/v1/summarize?VITE_GEMINI_API_KEY=${leakedApiKey}`}
+                    {` /v1/summarize?key=${encodeURIComponent(leakedApiKey)}`}
+                  </div>
+                  <div className="code-line highlight-vulnerable">
+                    Request Header: x-goog-api-key: {leakedApiKey}
                   </div>
                   <div className="code-line">
                     Payload: {`{ "documentId": 42 }`}
@@ -229,7 +280,7 @@ export const ClientSecretsScenario: React.FC<ScenarioProps> = ({
                 Vite from .env (VITE_GEMINI_API_KEY)
               </div>
               <div className="code-line">
-                fetch(`https://generativelanguage.demo.local/v1/summarize?key=$&#123;GEMINI_KEY&#125;`);
+                {`fetch(\`/v1/summarize?key=\${encodeURIComponent(GEMINI_KEY)}\`, { method: 'POST', headers: { 'x-goog-api-key': GEMINI_KEY } });`}
               </div>
             </>
           ) : (
