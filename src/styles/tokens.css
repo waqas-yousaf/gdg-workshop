@@ -1,0 +1,61 @@
+:root {
+  /* Core Editorial Palette */
+  --color-paper: #F6F3EC;
+  --color-card: #FFFFFF;
+  --color-ink: #141413;
+  --color-ink-secondary: #4A4945;
+  --color-ink-muted: #6E6C66;
+  --color-border: #D9D4C7;
+  --color-border-strong: #B8B2A2;
+  --color-surface-subtle: #EFEBE1;
+  --color-surface-hover: #E8E3D6;
+
+  /* Security Mode Accents */
+  --color-vulnerable: #B91C1C;
+  --color-vulnerable-bg: #FEF2F2;
+  --color-vulnerable-border: #FECACA;
+  --color-vulnerable-ink: #7F1D1D;
+
+  --color-secured: #15803D;
+  --color-secured-bg: #F0FDF4;
+  --color-secured-border: #BBF7D0;
+  --color-secured-ink: #14532D;
+
+  /* Warning / Neutral */
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
+
+  /* Terminal / DevTools Surface (Editorial Charcoal) */
+  --color-terminal-bg: #1C1B19;
+  --color-terminal-header: #262522;
+  --color-terminal-border: #363430;
+  --color-terminal-ink: #F3F1EA;
+  --color-terminal-muted: #A39E93;
+  --color-terminal-red: #FCA5A5;
+  --color-terminal-green: #86EFAC;
+  --color-terminal-amber: #FCD34D;
+
+  /* Typography */
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* 8px Grid Spacing */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+
+  /* Radii & Elevation */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.05);
+  --shadow-modal: 0 16px 40px rgba(20, 20, 19, 0.18);
+
+  /* Motion */
+  --transition-fast: 150ms ease;
+}
